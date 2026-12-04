@@ -1,110 +1,155 @@
-/* All HAL classes prefixed .hal-* to avoid colliding with TradingView's
-   own styles. No font imports — we inherit the system stack. */
+/* All HAL classes are prefixed .hal-* and live inside a shadow root, so they
+   cannot collide with TradingView's own styles. The palette is TradingView's
+   dark theme (so the panel reads as part of the chart) with one accent, used
+   only for the primary action, focus and the user's own messages.
+   Type: the platform UI font at 13px/1.5, a 1.15 scale, tabular numerals. */
+
+:host, .hal-fab, .hal-panel {
+  --bg: #131722;
+  --raise: #1a1f2e;
+  --field: #0f131c;
+  --line: #2a2e39;
+  --line-2: #363c4e;
+  --text: #d1d4dc;
+  --strong: #f0f3fa;
+  --muted: #8d909b;
+  --accent: #2962ff;
+  --accent-hi: #3a73ff;
+  --bad: #ff8a8a;
+  --bad-bg: #2a1418;
+  --bad-line: #5a1f26;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* ── launcher ─────────────────────────────────────────── */
 
 .hal-fab {
   position: fixed;
   bottom: 24px;
   right: 24px;
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
+  border: 0;
   border-radius: 50%;
-  background: #2962ff;
+  background: var(--accent);
   color: #fff;
-  font: 600 18px/52px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 700 13px/48px var(--font);
+  letter-spacing: 0.04em;
   text-align: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.4);
   cursor: pointer;
   z-index: 2147483000;
   user-select: none;
-  border: none;
-  transition: transform 0.12s ease;
+  transition: transform 160ms var(--ease), background 160ms;
 }
-.hal-fab:hover { transform: scale(1.06); }
+.hal-fab:hover { background: var(--accent-hi); transform: scale(1.05); }
 .hal-fab:active { transform: scale(0.96); }
+.hal-fab:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* ── panel ────────────────────────────────────────────── */
 
 .hal-panel {
   position: fixed;
   top: 16px;
   right: 16px;
   bottom: 16px;
-  width: 380px;
-  background: #131722;
-  color: #d1d4dc;
-  border: 1px solid #2a2e39;
-  border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
   display: none;
   flex-direction: column;
   z-index: 2147483000;
-  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 13px/1.5 var(--font);
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
 }
-.hal-panel.hal-open { display: flex; }
+.hal-panel.hal-open { display: flex; animation: hal-in 180ms var(--ease); }
+@keyframes hal-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.hal-panel ::selection { background: rgba(41, 98, 255, 0.45); color: #fff; }
+
+/* ── header ───────────────────────────────────────────── */
 
 .hal-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid #2a2e39;
-  background: #1c2030;
+  gap: 4px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--line);
 }
-.hal-title { font-weight: 700; font-size: 14px; color: #fff; }
+.hal-brand { display: flex; align-items: baseline; gap: 10px; flex: 1; min-width: 0; }
+.hal-title { font-weight: 700; font-size: 15px; letter-spacing: 0.04em; color: var(--strong); }
 .hal-context {
-  font-size: 11px;
-  color: #787b86;
-  flex: 1;
+  font: 500 12px/1 var(--mono);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.hal-icon-btn {
-  background: transparent;
-  color: #787b86;
-  border: none;
-  padding: 4px 8px;
-  cursor: pointer;
-  border-radius: 4px;
-  font-size: 12px;
-}
-.hal-icon-btn:hover { background: #2a2e39; color: #d1d4dc; }
 
 .hal-tf {
-  background: #131722;
-  color: #d1d4dc;
-  border: 1px solid #2a2e39;
-  border-radius: 4px;
-  padding: 3px 6px;
-  font: inherit;
-  font-size: 11px;
+  appearance: none;
+  -webkit-appearance: none;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 26px 0 10px;
+  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238d909b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 9px center;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 600 12px/1 var(--font);
   cursor: pointer;
-  outline: none;
+  transition: border-color 140ms, background-color 140ms;
 }
-.hal-tf:hover, .hal-tf:focus { border-color: #2962ff; }
+.hal-tf:hover { border-color: var(--line-2); }
+.hal-tf:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hal-tf option { background: var(--bg); color: var(--text); }
+
+.hal-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 140ms, color 140ms;
+}
+.hal-icon-btn:hover { background: var(--raise); color: var(--strong); }
+.hal-icon-btn:active { background: var(--line); }
+.hal-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── messages ─────────────────────────────────────────── */
 
 .hal-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 12px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   user-select: text;
   -webkit-user-select: text;
-}
-.hal-empty {
-  color: #787b86;
-  text-align: center;
-  margin: auto;
-  font-size: 12px;
-  padding: 20px;
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
 }
 
 .hal-msg {
-  max-width: 92%;
-  padding: 8px 11px;
-  border-radius: 8px;
-  word-wrap: break-word;
+  max-width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   user-select: text;
   -webkit-user-select: text;
@@ -112,95 +157,181 @@
 }
 .hal-msg-user {
   align-self: flex-end;
-  background: #2962ff;
+  max-width: 85%;
+  background: var(--accent);
   color: #fff;
+  border-bottom-right-radius: 4px;
 }
 .hal-msg-assistant {
-  align-self: flex-start;
-  background: #1c2030;
-  border: 1px solid #2a2e39;
+  align-self: stretch;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 4px;
 }
 .hal-msg-error {
-  align-self: flex-start;
-  background: #2a1418;
-  border: 1px solid #5a1f26;
-  color: #ff7a7a;
+  align-self: stretch;
+  background: var(--bad-bg);
+  border: 1px solid var(--bad-line);
+  color: var(--bad);
+  font-size: 12.5px;
 }
 .hal-msg-thinking {
   align-self: flex-start;
-  color: #787b86;
-  font-style: italic;
-}
-
-.hal-footer {
+  padding: 2px 4px;
+  color: var(--muted);
+  font-size: 12.5px;
   display: flex;
-  gap: 8px;
-  padding: 10px 12px;
-  border-top: 1px solid #2a2e39;
-  background: #1c2030;
+  align-items: center;
+  gap: 6px;
 }
+.hal-msg-thinking::after {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  height: 6px;
+  background: radial-gradient(circle at 3px 50%, currentColor 1.6px, transparent 2.1px) 0 0 / 6px 6px repeat-x;
+  animation: hal-dots 1.2s steps(4) infinite;
+}
+@keyframes hal-dots { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ── empty state: teaches what to ask ─────────────────── */
+
+.hal-empty { margin: auto 0; padding: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.hal-empty-title { margin: 0; font-size: 16px; font-weight: 650; color: var(--strong); letter-spacing: -0.005em; }
+.hal-empty-body { margin: 0 0 10px; color: var(--muted); max-width: 34ch; }
+.hal-suggest { display: flex; flex-direction: column; gap: 6px; }
+.hal-chip {
+  text-align: left;
+  padding: 9px 12px;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+  transition: background 140ms, border-color 140ms, color 140ms;
+}
+.hal-chip:hover { background: var(--raise); border-color: var(--line-2); color: var(--strong); }
+.hal-chip:active { background: var(--line); }
+.hal-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── composer ─────────────────────────────────────────── */
+
+.hal-footer { padding: 10px 12px 8px; border-top: 1px solid var(--line); }
+.hal-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  transition: border-color 140ms, box-shadow 140ms;
+}
+.hal-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(41, 98, 255, 0.18); }
 .hal-input {
   flex: 1;
-  background: #131722;
-  color: #d1d4dc;
-  border: 1px solid #2a2e39;
-  border-radius: 6px;
-  padding: 7px 9px;
-  resize: none;
-  min-height: 34px;
+  min-height: 24px;
   max-height: 120px;
+  margin: 4px 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  resize: none;
   font: inherit;
   outline: none;
 }
-.hal-input:focus { border-color: #2962ff; }
+.hal-input::placeholder { color: var(--muted); opacity: 1; }
 .hal-send {
-  background: #2962ff;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
+  height: 30px;
   padding: 0 14px;
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 7px;
+  font: 600 12.5px/1 var(--font);
   cursor: pointer;
-  font-weight: 600;
+  transition: background 140ms, transform 140ms var(--ease);
 }
-.hal-send:disabled { background: #2a2e39; color: #787b86; cursor: not-allowed; }
-.hal-send.hal-stop { background: #5a1f26; }
-.hal-send.hal-stop:hover { background: #722730; }
+.hal-send:hover { background: var(--accent-hi); }
+.hal-send:active { transform: scale(0.97); }
+.hal-send:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hal-send:disabled { background: var(--line); color: var(--muted); cursor: not-allowed; }
+.hal-send.hal-stop { background: #3a2026; color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad-line); }
+.hal-send.hal-stop:hover { background: #4a2630; }
+.hal-hint { margin: 6px 2px 0; font-size: 11px; color: var(--muted); }
 
-.hal-debug {
-  align-self: flex-start;
-  max-width: 92%;
-  font-size: 11px;
-  color: #787b86;
-  user-select: text;
-  -webkit-user-select: text;
-}
+/* ── detected features disclosure ─────────────────────── */
+
+.hal-debug { align-self: stretch; font-size: 12px; color: var(--muted); user-select: text; -webkit-user-select: text; }
 .hal-debug > summary {
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 2px 0;
   list-style: none;
-  outline: none;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 140ms;
 }
+.hal-debug > summary::-webkit-details-marker { display: none; }
 .hal-debug > summary::before {
-  content: "▸ ";
-  display: inline-block;
-  width: 12px;
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 160ms var(--ease);
 }
-.hal-debug[open] > summary::before { content: "▾ "; }
-.hal-debug > summary:hover { color: #d1d4dc; }
+.hal-debug[open] > summary::before { transform: rotate(45deg); }
+.hal-debug > summary:hover { color: var(--text); }
+.hal-debug > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hal-debug-json {
-  margin: 4px 0 0;
-  padding: 8px 10px;
-  background: #0f1218;
-  border: 1px solid #2a2e39;
-  border-radius: 6px;
-  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 11.5px/1.5 var(--mono);
   color: #b6b9c1;
   white-space: pre-wrap;
   max-height: 240px;
-  overflow-y: auto;
+  overflow: auto;
 }
 
-/* Scrollbar styling — match TV's dark theme */
-.hal-messages::-webkit-scrollbar { width: 6px; }
-.hal-messages::-webkit-scrollbar-thumb { background: #2a2e39; border-radius: 3px; }
-.hal-messages::-webkit-scrollbar-thumb:hover { background: #363a45; }
+/* ── markdown inside assistant answers ────────────────── */
+
+.hal-msg.hal-md { white-space: normal; line-height: 1.55; }
+.hal-md > :first-child { margin-top: 0; }
+.hal-md > :last-child { margin-bottom: 0; }
+.hal-md p { margin: 0 0 10px; }
+.hal-md h3, .hal-md h4, .hal-md h5, .hal-md h6 { margin: 14px 0 6px; font-size: 13px; font-weight: 650; color: var(--strong); letter-spacing: 0; }
+.hal-md strong { color: var(--strong); font-weight: 650; }
+.hal-md em { color: #b2b5be; }
+.hal-md ul, .hal-md ol { margin: 0 0 10px; padding-left: 20px; }
+.hal-md li { margin: 3px 0; padding-left: 2px; }
+.hal-md li::marker { color: var(--muted); }
+.hal-md code { font: 12px/1.4 var(--mono); background: var(--field); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; }
+.hal-md pre { margin: 0 0 10px; padding: 10px 12px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; white-space: pre; }
+.hal-md pre code { background: none; border: 0; padding: 0; }
+.hal-md hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+.hal-table { overflow-x: auto; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 8px; }
+.hal-md table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.hal-md th, .hal-md td { overflow-wrap: normal; word-break: normal; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.hal-md tr:last-child td { border-bottom: 0; }
+.hal-md th { background: var(--field); color: var(--text); font-weight: 600; white-space: nowrap; }
+
+/* ── browser surfaces ─────────────────────────────────── */
+
+.hal-messages, .hal-debug-json, .hal-table, .hal-md pre { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.hal-messages::-webkit-scrollbar { width: 8px; height: 8px; }
+.hal-messages::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; border: 2px solid var(--bg); }
+.hal-messages::-webkit-scrollbar-thumb:hover { background: var(--line-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hal-panel.hal-open, .hal-msg-thinking::after { animation: none; }
+  .hal-messages { scroll-behavior: auto; }
+  .hal-fab, .hal-send, .hal-debug > summary::before { transition: none; }
+}

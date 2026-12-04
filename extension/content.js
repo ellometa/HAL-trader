@@ -169,23 +169,32 @@
 
   const panel = document.createElement("div");
   panel.className = "hal-panel";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "HAL chart assistant");
   panel.innerHTML = `
     <div class="hal-header">
-      <span class="hal-title">HAL</span>
-      <span class="hal-context" data-hal="ctx">no chart</span>
-      <select class="hal-tf" data-hal="tf" title="Timeframe">
+      <div class="hal-brand">
+        <span class="hal-title">HAL</span>
+        <span class="hal-context" data-hal="ctx">no chart</span>
+      </div>
+      <select class="hal-tf" data-hal="tf" title="Timeframe" aria-label="Timeframe">
         ${TF_OPTIONS.map((t) => `<option value="${t}">${t}</option>`).join("")}
       </select>
-      <button class="hal-icon-btn" data-hal="clear" title="Clear chat">⟲</button>
-      <button class="hal-icon-btn" data-hal="close" title="Close">✕</button>
+      <button class="hal-icon-btn" data-hal="clear" title="Clear chat" aria-label="Clear chat">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4 4.5l.6 8a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8"/></svg>
+      </button>
+      <button class="hal-icon-btn" data-hal="close" title="Close" aria-label="Close panel">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>
+      </button>
     </div>
-    <div class="hal-messages" data-hal="messages">
-      <div class="hal-empty">Ask about the current chart.</div>
-    </div>
+    <div class="hal-messages" data-hal="messages" role="log" aria-live="polite"></div>
     <div class="hal-footer">
-      <textarea class="hal-input" data-hal="input"
-        placeholder="What's the price action telling you?" rows="1"></textarea>
-      <button class="hal-send" data-hal="send">Send</button>
+      <div class="hal-field">
+        <textarea class="hal-input" data-hal="input" aria-label="Ask HAL about this chart"
+          placeholder="Ask about this chart" rows="1"></textarea>
+        <button class="hal-send" data-hal="send">Send</button>
+      </div>
+      <p class="hal-hint">Enter to send · Shift+Enter for a new line</p>
     </div>
   `;
   shadow.appendChild(panel);
@@ -217,19 +226,148 @@
     $ctx.textContent = sym ? sym : "no symbol";
   }
 
+  // ───────────── markdown ─────────────
+  //
+  // Small, DOM-only renderer for model answers: headings, paragraphs, bullet and
+  // numbered lists, tables, fenced and inline code, bold and italic. It builds
+  // elements with createElement/textContent, never innerHTML, so model output
+  // can't inject markup.
+
+  function inlineMd(parent, text) {
+    const re = /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*?)\*|_([^_\s][^_]*?)_/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      let el;
+      if (m[1] !== undefined) { el = document.createElement("code"); el.textContent = m[1]; }
+      else if (m[2] !== undefined || m[3] !== undefined) { el = document.createElement("strong"); inlineMd(el, m[2] ?? m[3]); }
+      else { el = document.createElement("em"); inlineMd(el, m[4] ?? m[5]); }
+      parent.appendChild(el);
+      last = re.lastIndex;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  function renderMarkdown(text) {
+    const frag = document.createDocumentFragment();
+    const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
+    const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+    const isRule = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+    const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      let m;
+      if (/^```/.test(line)) {
+        const pre = document.createElement("pre"), code = document.createElement("code");
+        const body = [];
+        i++;
+        while (i < lines.length && !/^```/.test(lines[i])) body.push(lines[i++]);
+        i++;
+        code.textContent = body.join("\n");
+        pre.appendChild(code);
+        frag.appendChild(pre);
+      } else if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+        const h = document.createElement("h" + Math.min(6, m[1].length + 2));
+        inlineMd(h, m[2].replace(/\s*#+\s*$/, ""));
+        frag.appendChild(h);
+        i++;
+      } else if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)) {
+        frag.appendChild(document.createElement("hr"));
+        i++;
+      } else if (isRow(line)) {
+        const rows = [];
+        while (i < lines.length && isRow(lines[i])) rows.push(lines[i++]);
+        const table = document.createElement("table");
+        const hasHead = rows.length > 1 && isRule(rows[1]);
+        rows.forEach((r, n) => {
+          if (hasHead && n === 1) return;
+          const tr = document.createElement("tr");
+          for (const c of cells(r)) {
+            const td = document.createElement(hasHead && n === 0 ? "th" : "td");
+            // keep ranges like 136–138 on one line
+            inlineMd(td, c.replace(/(\d)([–-])(\d)/g, "$1\u2060$2\u2060$3"));
+            tr.appendChild(td);
+          }
+          table.appendChild(tr);
+        });
+        const wrap = document.createElement("div");
+        wrap.className = "hal-table";
+        wrap.appendChild(table);
+        frag.appendChild(wrap);
+      } else if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+        const ordered = /^\s*\d+[.)]\s+/.test(line);
+        const list = document.createElement(ordered ? "ol" : "ul");
+        while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) {
+          const li = document.createElement("li");
+          inlineMd(li, lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, ""));
+          list.appendChild(li);
+          i++;
+        }
+        frag.appendChild(list);
+      } else {
+        const p = document.createElement("p");
+        const body = [];
+        while (i < lines.length && lines[i].trim() && !/^(```|#{1,6}\s|\s*([-*+]|\d+[.)])\s+)/.test(lines[i]) && !isRow(lines[i])) body.push(lines[i++]);
+        if (!body.length) body.push(lines[i++]);
+        inlineMd(p, body.join(" "));
+        frag.appendChild(p);
+      }
+    }
+    return frag;
+  }
+
+  function setMarkdown(el, text) {
+    el.classList.add("hal-md");
+    el.replaceChildren(renderMarkdown(text));
+  }
+
+  const SUGGESTIONS = [
+    "Is there a bullish order block near current price?",
+    "Did price sweep any liquidity before this move?",
+    "What is the market structure telling you?",
+    "Where are the unfilled fair value gaps?",
+  ];
+
+  function emptyState() {
+    const wrap = document.createElement("div");
+    wrap.className = "hal-empty";
+    const h = document.createElement("p");
+    h.className = "hal-empty-title";
+    h.textContent = "Ask about this chart";
+    const p = document.createElement("p");
+    p.className = "hal-empty-body";
+    p.textContent = "HAL reads the candles, finds order blocks, fair value gaps and sweeps, and answers from what it found.";
+    const list = document.createElement("div");
+    list.className = "hal-suggest";
+    for (const q of SUGGESTIONS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "hal-chip";
+      b.textContent = q;
+      b.addEventListener("click", () => {
+        if (inflightController) return;
+        $input.value = q;
+        send();
+      });
+      list.appendChild(b);
+    }
+    wrap.append(h, p, list);
+    return wrap;
+  }
+
   function renderMessages(history) {
     $messages.innerHTML = "";
     if (!history.length) {
-      const empty = document.createElement("div");
-      empty.className = "hal-empty";
-      empty.textContent = "Ask about the current chart.";
-      $messages.appendChild(empty);
+      $messages.appendChild(emptyState());
       return;
     }
     for (const m of history) {
       const div = document.createElement("div");
       div.className = "hal-msg hal-msg-" + m.role;
-      div.textContent = m.text;
+      if (m.role === "assistant") setMarkdown(div, m.text);
+      else div.textContent = m.text;
       $messages.appendChild(div);
     }
     $messages.scrollTop = $messages.scrollHeight;
@@ -245,7 +383,8 @@
     if (empty) empty.remove();
     const div = document.createElement("div");
     div.className = "hal-msg hal-msg-" + role;
-    div.textContent = text;
+    if (role === "assistant") setMarkdown(div, text);
+    else div.textContent = text;
     $messages.appendChild(div);
     $messages.scrollTop = $messages.scrollHeight;
     return div;
@@ -370,7 +509,7 @@
 
     const thinking = document.createElement("div");
     thinking.className = "hal-msg hal-msg-thinking";
-    thinking.textContent = "thinking…";
+    thinking.textContent = "Reading the chart";
     $messages.appendChild(thinking);
     $messages.scrollTop = $messages.scrollHeight;
 
@@ -430,8 +569,8 @@
               assistantBubble = appendBubble("assistant", "");
             }
             assistantText += evt.data.text || "";
-            // textContent (not innerHTML) so model output can't inject HTML.
-            assistantBubble.textContent = assistantText;
+            // DOM-built markdown (never innerHTML) so model output can't inject HTML.
+            setMarkdown(assistantBubble, assistantText);
             $messages.scrollTop = $messages.scrollHeight;
             continue;
           }
@@ -461,7 +600,7 @@
       } else if (wasAborted) {
         if (assistantBubble) {
           assistantText += " (stopped)";
-          assistantBubble.textContent = assistantText;
+          setMarkdown(assistantBubble, assistantText);
           history.push({ role: "assistant", text: assistantText, ts: Date.now() });
         } else {
           appendMessage(history, "error", "(stopped before any response)");
