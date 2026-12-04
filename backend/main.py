@@ -22,7 +22,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel
 
-from backend.config import GEMINI_API_KEY
+from backend.config import GEMINI_API_KEY, GROQ_API_KEY
 from backend.ict.detector import detect_all
 from backend.ohlc import TimeframeError, fetch_ohlc
 from backend.prompts import build_system_prompt, build_user_message
@@ -90,6 +90,38 @@ def _record_turns(session_id: str | None, query: str, assistant_text: str) -> No
         del session[: len(session) - _SESSION_TURN_CAP]
 
 
+
+_GROQ_MODEL = "openai/gpt-oss-120b"
+
+
+def _groq_messages(system_prompt: str, contents: Any) -> list[dict[str, str]]:
+    msgs = [{"role": "system", "content": system_prompt}]
+    if isinstance(contents, str):
+        return msgs + [{"role": "user", "content": contents}]
+    for c in contents:
+        role = "assistant" if c["role"] == "model" else "user"
+        msgs.append({"role": role, "content": c["parts"][0]["text"]})
+    return msgs
+
+
+async def _groq_stream(system_prompt: str, contents: Any) -> AsyncIterator[str]:
+    """Groq's OpenAI-compatible chat endpoint, streamed as SSE, yielding text deltas."""
+    import httpx
+
+    body = {"model": _GROQ_MODEL, "messages": _groq_messages(system_prompt, contents), "stream": True}
+    headers = {"Authorization": f"Bearer {GROQ_API_KEY}"}
+    async with httpx.AsyncClient(timeout=60) as http:
+        async with http.stream("POST", "https://api.groq.com/openai/v1/chat/completions", json=body, headers=headers) as r:
+            if r.status_code >= 400:
+                raise RuntimeError(f"HTTP {r.status_code}: {(await r.aread()).decode()[:300]}")
+            async for line in r.aiter_lines():
+                if not line.startswith("data: ") or line.endswith("[DONE]"):
+                    continue
+                delta = json.loads(line[6:])["choices"][0]["delta"].get("content")
+                if delta:
+                    yield delta
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Notes loaded once at startup; restart server to pick up changes.
@@ -99,7 +131,8 @@ async def lifespan(app: FastAPI):
         log.info("loaded notes.md (%d chars)", len(_state.notes))
     else:
         log.info("no notes.md found — using placeholder until phase 5 ingestion")
-    _state.client = genai.Client(api_key=GEMINI_API_KEY)
+    if GEMINI_API_KEY and not GROQ_API_KEY:
+        _state.client = genai.Client(api_key=GEMINI_API_KEY)
     yield
 
 
@@ -149,8 +182,23 @@ async def _prepare(req: AnalyzeRequest) -> tuple[dict[str, Any], str, str, float
     features = detect_all(df)
     current_price = float(df["close"].iloc[-1])
     system_prompt = build_system_prompt(_state.notes)
+    shown = features
+    if GROQ_API_KEY:
+        system_prompt += (
+            "\n\nQuote prices as plain numbers in the symbol's own quote currency "
+            "(for example USDT for BTCUSDT). Never prefix them with a currency symbol."
+        )
+        # Groq's free tier caps a request at 8000 tokens per minute: keep the
+        # live (unmitigated) detections plus the most recent few of each kind.
+        def trim(items: Any) -> Any:
+            if not isinstance(items, list):
+                return items
+            live = [i for i in items if isinstance(i, dict) and not i.get("mitigated")]
+            return (live + [i for i in items[-3:] if i not in live])[-7:]
+
+        shown = {k: trim(v) for k, v in features.items()}
     user_msg = build_user_message(
-        req.symbol, req.timeframe, current_price, features, req.query
+        req.symbol, req.timeframe, current_price, shown, req.query
     )
     return features, system_prompt, user_msg, current_price, len(df)
 
@@ -165,7 +213,6 @@ def _sse(event: str, payload: dict[str, Any]) -> str:
 async def analyze(req: AnalyzeRequest, debug: int = 0) -> StreamingResponse:
     _evict_stale_sessions(time.time())
     features, system_prompt, user_msg, current_price, candles_used = await _prepare(req)
-    assert _state.client is not None
     client = _state.client
     contents = _session_contents(req.session_id, user_msg)
 
@@ -181,16 +228,21 @@ async def analyze(req: AnalyzeRequest, debug: int = 0) -> StreamingResponse:
 
         accumulated: list[str] = []
         try:
-            stream = await client.aio.models.generate_content_stream(
-                model=_MODEL,
-                contents=contents,
-                config=types.GenerateContentConfig(system_instruction=system_prompt),
-            )
-            async for chunk in stream:
-                text = getattr(chunk, "text", None)
-                if text:
+            if GROQ_API_KEY:
+                async for text in _groq_stream(system_prompt, contents):
                     accumulated.append(text)
                     yield _sse("token", {"text": text})
+            else:
+                stream = await client.aio.models.generate_content_stream(
+                    model=_MODEL,
+                    contents=contents,
+                    config=types.GenerateContentConfig(system_instruction=system_prompt),
+                )
+                async for chunk in stream:
+                    text = getattr(chunk, "text", None)
+                    if text:
+                        accumulated.append(text)
+                        yield _sse("token", {"text": text})
         except asyncio.CancelledError:
             # Client disconnected mid-stream (P3 abort). Persist the partial
             # so the next turn carries the context the user already saw.
@@ -198,8 +250,8 @@ async def analyze(req: AnalyzeRequest, debug: int = 0) -> StreamingResponse:
             raise
         except Exception as e:
             # Localhost-only — leaking the message is fine for debugging.
-            log.exception("gemini stream failed")
-            yield _sse("error", {"detail": f"Gemini error: {e}"})
+            log.exception("llm stream failed")
+            yield _sse("error", {"detail": f"{"Groq" if GROQ_API_KEY else "Gemini"} error: {e}"})
             return
 
         _record_turns(req.session_id, req.query, "".join(accumulated))
@@ -230,7 +282,7 @@ async def analyze_blocking(req: AnalyzeRequest, debug: int = 0) -> dict[str, Any
             config=types.GenerateContentConfig(system_instruction=system_prompt),
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Gemini error: {e}") from e
+        raise HTTPException(status_code=500, detail=f"{"Groq" if GROQ_API_KEY else "Gemini"} error: {e}") from e
 
     _record_turns(req.session_id, req.query, resp.text or "")
     body: dict[str, Any] = {

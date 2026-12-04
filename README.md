@@ -63,6 +63,7 @@ Set in `.env`:
 
 ```
 GEMINI_API_KEY=...           # https://aistudio.google.com/apikey
+GROQ_API_KEY=...             # optional: when set, Groq answers instead of Gemini
 NOTION_TOKEN=...             # only needed to re-ingest notes
 NOTION_ROOT_PAGE_ID=...      # root page of your trading-notes tree
 ```
